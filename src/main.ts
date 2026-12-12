@@ -1,6 +1,6 @@
 import { SoftwareSpace } from './software.ts'
 import { modes, weapons, planets, fmt, pad, type Mode } from './content.ts'
-import { claimable, collect, equip, load, save, upgrade, xpGoal } from './profile.ts'
+import { SAVE_KEY, claimable, collect, equip, load, save, upgrade, xpGoal } from './profile.ts'
 import { Session, type Point } from './session.ts'
 import { Space } from './scene.ts'
 import { Sound } from './audio.ts'
@@ -15,7 +15,15 @@ const text = (id: string, value: string) => {
 }
 const canvas = document.querySelector('canvas')!
 const dialog = document.querySelector('dialog')!
-const profile = load()
+// Both Android renderers share a single local profile. The browser uses localStorage.
+const appSave = (window as Window & { PlanetSave?: { read(): string; write(data: string): void } }).PlanetSave
+const store = appSave
+  ? {
+      getItem: (key: string) => (key === SAVE_KEY ? appSave.read() : '') || localStorage.getItem(key),
+      setItem: (_key: string, data: string) => appSave.write(data),
+    }
+  : undefined
+const profile = load(store)
 const sound = new Sound()
 const native = /^appassets\.androidplatform\.net$/.test(location.hostname)
 const gl =
@@ -44,7 +52,7 @@ function toast(message: string, duration = 1650) {
   toastUntil = performance.now() + duration
 }
 function persist() {
-  if (!save(profile) && !warned) {
+  if (!save(profile, store) && !warned) {
     toast('无法保存进度，请检查本机存储权限', 4200)
     warned = true
   }

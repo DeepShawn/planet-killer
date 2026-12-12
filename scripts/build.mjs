@@ -24,3 +24,26 @@ if (dev) {
     await cp(item, 'dist/' + item, { recursive: true })
   }
 }
+
+// The native fallback uses an interpreter with ES5 syntax and ES6 built-ins.
+if (!dev) {
+  const { default: ts } = await import('typescript')
+  const { writeFile } = await import('node:fs/promises')
+  const native = await build({
+    entryPoints: ['src/native.ts'],
+    bundle: true,
+    platform: 'neutral',
+    format: 'iife',
+    globalName: 'NativeEngine',
+    write: false,
+    target: 'es2015',
+  })
+  await mkdir('dist-native', { recursive: true })
+  await writeFile(
+    'dist-native/engine.js',
+    ts.transpile(native.outputFiles[0].text, {
+      target: ts.ScriptTarget.ES5,
+      removeComments: true,
+    }),
+  )
+}

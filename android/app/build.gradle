@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+dependencies { implementation "org.mozilla:rhino:1.7.15" }
+
+def nativeAssets = rootProject.file("../dist-native")
 def web = rootProject.file("../dist")
 android {
     namespace 'io.github.deepshawn.planetkiller'
@@ -19,12 +22,12 @@ android {
         versionCode 30000
         versionName '3.0.0'
     }
-    sourceSets.main.assets.srcDirs = [web]
+    sourceSets.main.assets.srcDirs = [web, nativeAssets, "src/main/assets"]
 }
 
 tasks.register('checkWebAssets') {
     doLast {
-        if (!new File(web, "index.html").isFile()) {
+        if (!new File(web, "index.html").isFile() || !new File(nativeAssets, "engine.js").isFile()) {
             throw new GradleException("Missing web build. Run npm ci && npm run build from the repository root.")
         }
     }

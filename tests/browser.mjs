@@ -179,9 +179,29 @@ try {
   await page.touchscreen.tap(195, 422)
   await page.waitForFunction(() => document.querySelector('#meter').innerText.includes('连击'))
   await home()
+  // Simulate the two methods exposed by the Android host, with different browser progress.
+  await page.addInitScript(
+    (profile) => {
+      let stored = JSON.stringify(profile)
+      window.PlanetSave = {
+        read: () => stored,
+        write: (data) => {
+          stored = data
+        },
+      }
+    },
+    { ...progress, planet: 4, stage: 7 },
+  )
+  await page.reload()
+  await page.waitForFunction(() => !!window.planetBack)
+  await act('next')
+  const app = await page.evaluate(() => JSON.parse(window.PlanetSave.read()))
+  assert.equal(app.planet, 5)
+  assert.equal(app.stage, 7)
+  assert.equal((await data()).stage, 2)
   assert.deepEqual(errors, [])
   console.log(
-    'Pages subpath, 6 viewports, 5 modes, upgrades, save/reload, pause, back, touch and two simultaneous fingers, WebGL 2 and CPU fallback passed.',
+    'Pages subpath, 6 viewports, 5 modes, upgrades, save/reload, pause, back, touch and two simultaneous fingers, WebGL 2, CPU fallback and Android save bridge passed.',
   )
 } finally {
   await browser.close()

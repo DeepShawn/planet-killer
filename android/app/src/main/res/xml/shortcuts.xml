@@ -1,0 +1,8 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="nativeGame" android:enabled="true"
+        android:icon="@drawable/emblem" android:shortcutShortLabel="@string/native_label">
+        <intent android:action="io.github.deepshawn.planetkiller.NATIVE"
+            android:targetPackage="io.github.deepshawn.planetkiller"
+            android:targetClass="io.github.deepshawn.planetkiller.MainActivity" />
+    </shortcut>
+</shortcuts>

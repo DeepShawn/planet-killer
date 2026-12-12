@@ -59,7 +59,11 @@ npm run android
 
 调试包位于 `android/app/build/outputs/apk/debug/app-debug.apk`。也可以先运行 `npm run build`，再用 Android Studio 打开 `android/`。正式分发时使用自己的发布密钥签名，并妥善保存密钥供后续版本升级。
 
-安卓应用支持 Android 8.0 及以上，建议保持 Android System WebView 更新。应用通过本地 HTTPS 来源读取 APK 内的静态资源，无需联网权限。安卓端和网页版使用相同的 TypeScript、Three.js 与着色器。无法创建 WebGL 2 上下文时，会切换到 CPU 球面渲染，减少特效并降低分辨率。安卓渲染进程异常退出时，应用会尝试使用软件渲染重新打开游戏。网页端也可通过[兼容模式](https://deepshawn.github.io/planet-killer/#software)启动。
+安卓应用支持 Android 8.0 及以上，无需联网权限。建议保持 Android System WebView 更新。
+
+- 默认通过本地 HTTPS 来源读取 APK 内的静态资源，运行和网页相同的 Three.js 场景。无法创建 WebGL 2 上下文时会切换到 CPU 球面渲染，网页端可直接打开[软件渲染模式](https://deepshawn.github.io/planet-killer/#software)。
+- 缺少 WebView、版本低于 100 或渲染进程异常退出时，应用会改用 Android Canvas 绘制星球。在支持应用快捷方式的桌面上，可长按应用图标选择「兼容模式」直接启动。该模式简化了菜单和特效，不播放音效。渲染进程崩溃后，应用会记住出错的 WebView 版本，待组件更新后重试默认模式。
+- 两种安卓界面共用一份应用内存档和同一套 TypeScript 对局逻辑。`npm run build` 同时生成 `dist/` 网页资源和 `dist-native/engine.js`，后者由后台线程中的 [Rhino](android/app/src/main/assets/Rhino.txt) 解释执行。
 
 ## 代码结构
 
@@ -71,6 +75,7 @@ npm run android
 | `src/viewport.ts`、`src/software.ts` | 视图坐标和软件渲染 |
 | `src/input.ts`、`src/audio.ts` | 多指输入、键盘与合成音效 |
 | `src/main.ts`、`src/panels.ts`、`style.css` | 页面生命周期、对局界面、菜单和屏幕适配 |
-| `android/` | 离线 WebView 宿主、应用图标、返回键与生命周期处理 |
+| `src/native.ts` | 安卓兼容模式的触控指令、菜单和对局状态转换 |
+| `android/` | 离线 WebView 宿主、原生球面渲染、存档、返回键与生命周期处理 |
 
 第三方资源和字体授权见 [NOTICE.txt](NOTICE.txt) 与 [fonts](fonts/)。
