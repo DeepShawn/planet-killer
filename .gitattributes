@@ -1,0 +1,6 @@
+# Bundle includes generated shader strings. Review and edit src/ instead.
+game.js linguist-generated=true -diff
+android/gradlew text eol=lf
+android/gradlew.bat text eol=crlf
+# Preserve upstream license text verbatim.
+fonts/*-OFL.txt -whitespace

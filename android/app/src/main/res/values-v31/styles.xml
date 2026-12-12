@@ -1,0 +1,6 @@
+<resources>
+    <style name="GameTheme" parent="GameThemeBase">
+        <item name="android:windowSplashScreenBackground">#030818</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/emblem</item>
+    </style>
+</resources>
