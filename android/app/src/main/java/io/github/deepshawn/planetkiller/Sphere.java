@@ -17,6 +17,10 @@ import java.io.InputStream;
 final class Sphere {
     private static final int SIDE = 224;
     private static final int MAP = 512;
+    private static final float TILT = -16;
+    private static final float S = (float) Math.sin(Math.toRadians(TILT));
+    private static final float C = (float) Math.cos(Math.toRadians(TILT));
+    private final Excavation cuts = new Excavation(SIDE);
     private final Bitmap frame = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888);
     private final int[] pixels = new int[SIDE * SIDE];
     private final int[] texel = new int[pixels.length];
@@ -68,6 +72,17 @@ final class Sphere {
         return Math.min(255, (int) v);
     }
 
+    void reset() {
+        cuts.clear();
+        lastDamage = -2;
+    }
+
+    boolean impact(float x, float y, boolean critical) {
+        // Undo the canvas rotation before casting a ray through the visible hemisphere.
+        lastDamage = -2;
+        return cuts.strike(C * x + S * y, C * y - S * x, lastRotation, critical);
+    }
+
     private void shade(int rotation, int damage, int base, int air, boolean earth) {
         if (rotation == lastRotation && damage == lastDamage && base == lastColor) return;
         lastRotation = rotation;
@@ -79,8 +94,9 @@ final class Sphere {
             int uv = (source & -MAP) + ((source + rotation) & (MAP - 1));
             int c = earth ? surface[uv] : base;
             float cloud = earth ? Color.alpha(clouds[uv]) * .84f : Color.red(faults[uv]) * .36f;
-            float light = brightness[i] * (1 - damage * .024f);
-            float hot = Color.blue(faults[uv]) * (.7f + .17f * damage) * (1.5f - brightness[i]);
+            float light = brightness[i] * (1 - Math.max(damage, 0) * .024f);
+            float heat = damage < 0 ? .7f : .025f + .0095f * damage * damage;
+            float hot = Color.blue(faults[uv]) * heat * (1.5f - brightness[i]);
             float edge = rim[i];
             int r = clip((Color.red(c) + cloud) * light + Color.red(air) * edge + hot * 2.1f);
             int g =
@@ -95,6 +111,7 @@ final class Sphere {
                                     + hot * .12f);
             pixels[i] = Color.rgb(r, g, b);
         }
+        cuts.carve(pixels, rotation);
         frame.setPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE);
     }
 
@@ -115,14 +132,19 @@ final class Sphere {
                         x,
                         y,
                         radius * 1.36f,
-                        new int[] {air, (base & 0xffffff) | 0x66000000, Color.TRANSPARENT},
-                        new float[] {.72f, .80f, 1},
+                        new int[] {
+                            Color.TRANSPARENT,
+                            air,
+                            (base & 0xffffff) | 0x66000000,
+                            Color.TRANSPARENT
+                        },
+                        new float[] {.728f, .735f, .80f, 1},
                         Shader.TileMode.CLAMP));
         canvas.drawCircle(x, y, radius * 1.36f, brush);
         brush.setShader(null);
         canvas.save();
         canvas.translate(x, y);
-        canvas.rotate(-16);
+        canvas.rotate(TILT);
         canvas.drawBitmap(frame, null, new RectF(-radius, -radius, radius, radius), brush);
         if (ring) {
             brush.setStyle(Paint.Style.STROKE);

@@ -178,15 +178,15 @@ function content(id: Panel, p: Profile, mode: Mode, game: Session | null, filter
       return (
         '<div class="choices">' +
         toggle('sound', '游戏音效') +
-        toggle('shake', '屏幕震动') +
+        toggle('shake', '震动反馈') +
         toggle('highQuality', '高清渲染') +
         btn('help', '操作指南' + icon('next'), 'toggle') +
-        '</div><p class="fine">进度自动保存在本机 · v3.0.0</p>'
+        '</div><p class="fine">进度自动保存在本机 · v3.1.0</p>'
       )
     }
     case 'help':
       return (
-        '<div class="guide"><p>拖动主界面的星球可自由旋转。用滚轮、双指或对局内的加减键缩放。</p>' +
+        '<div class="guide"><p>长按同一处挖深弹坑。贯穿后可透过空洞看到星空。点击加减键中间的翻面按钮查看出口。</p><p>从球外拖动、双指平移或按住鼠标右键拖动可旋转星球。用滚轮、双指或加减键缩放。</p>' +
         '<p>按住星球或攻击键持续攻击，命中金色弱点造成双倍伤害。键盘可按住空格。消耗星币解锁武器、提升技能。</p>' +
         '<p>守卫模式中点击红色无人机拦截。长按攻击可缓慢自动拦截，手动拦截奖励更高。</p>' +
         '<p>双人对决需要连续点按，两侧按键分别控制两位玩家。也可用鼠标和空格键，或 A 和 L 键。</p>' +

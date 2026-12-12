@@ -19,15 +19,16 @@ android {
         applicationId 'io.github.deepshawn.planetkiller'
         minSdk 26
         targetSdk 35
-        versionCode 30000
-        versionName '3.0.0'
+        versionCode 30100
+        versionName '3.1.0'
     }
     sourceSets.main.assets.srcDirs = [web, nativeAssets, "src/main/assets"]
 }
 
 tasks.register('checkWebAssets') {
     doLast {
-        if (!new File(web, "index.html").isFile() || !new File(nativeAssets, "engine.js").isFile()) {
+        def files = ["engine.js", "strike.wav", "rupture.wav"]
+        if (!new File(web, "index.html").isFile() || !files.every { new File(nativeAssets, it).isFile() }) {
             throw new GradleException("Missing web build. Run npm ci && npm run build from the repository root.")
         }
     }

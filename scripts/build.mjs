@@ -39,6 +39,28 @@ if (!dev) {
     target: 'es2015',
   })
   await mkdir('dist-native', { recursive: true })
+  // SoundPool reads uncompressed mono WAV assets in the standalone Canvas mode.
+  const { rate, sampleCount, synthesize } = await import('../src/impactAudio.ts')
+  for (const pierced of [false, true]) {
+    const samples = new Float32Array(sampleCount(pierced))
+    synthesize(samples, pierced)
+    const length = samples.length * 2
+    const wave = Buffer.alloc(44 + length)
+    wave.write('RIFF')
+    wave.writeUInt32LE(length + 36, 4)
+    wave.write('WAVEfmt ', 8)
+    wave.writeUInt32LE(16, 16)
+    wave.writeUInt16LE(1, 20)
+    wave.writeUInt16LE(1, 22)
+    wave.writeUInt32LE(rate, 24)
+    wave.writeUInt32LE(rate * 2, 28)
+    wave.writeUInt16LE(2, 32)
+    wave.writeUInt16LE(16, 34)
+    wave.write('data', 36)
+    wave.writeUInt32LE(length, 40)
+    samples.forEach((v, i) => wave.writeInt16LE(Math.round(Math.tanh(v) * 32767), 44 + i * 2))
+    await writeFile('dist-native/' + (pierced ? 'rupture' : 'strike') + '.wav', wave)
+  }
   await writeFile(
     'dist-native/engine.js',
     ts.transpile(native.outputFiles[0].text, {

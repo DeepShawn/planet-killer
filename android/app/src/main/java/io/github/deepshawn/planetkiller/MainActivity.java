@@ -79,6 +79,7 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         game.addJavascriptInterface(saves, "PlanetSave");
+        game.addJavascriptInterface(new ImpactFeedback(game), "PlanetTouch");
         game.setWebViewClient(new LocalAssets());
         game.setOnLongClickListener(view -> true);
         setContentView(game);

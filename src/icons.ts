@@ -31,6 +31,7 @@ const paths: Record<string, string> = {
   bolt: '<path d="M13 2 4 14h7l-1 8 10-13h-8z"/>',
   home: '<path d="M3 10 12 2l9 8v11h-6v-7H9v7H3z"/>',
   help: '<circle cx="12" cy="12" r="10"/><path d="M9 9c0-5 7-5 7 0 0 3-4 3-4 6m0 3v.1"/>',
+  flip: '<circle cx="12" cy="12" r="8"/><path d="M4 9C-3 12 3 16 12 16s15-4 8-7m-4 4-3 3 3 3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   medal:

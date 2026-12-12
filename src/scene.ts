@@ -1,5 +1,7 @@
 import { Viewport } from './viewport.ts'
 import * as T from 'three'
+import { Excavation, SIDE } from './excavation.ts'
+import { Ejecta } from './ejecta.ts'
 import { planets } from './content.ts'
 import { globeVertex, globeFragment, starVertex, starFragment } from './shaders.ts'
 
@@ -53,6 +55,7 @@ function glow() {
       uniform vec3 air;
       uniform float power;
       void main(){
+        if(length(v)<.998) discard;
         float dist=max(length(v)-1.,0.);
         float day=max(dot(normalize(v),normalize(vec2(-.88,.56))),0.);
         vec3 c=air*(.27+.8*day)*(exp(-dist*26.)*.63+exp(-dist*4.2)*.32+exp(-dist*105.)*.56);
@@ -124,6 +127,7 @@ function fragments() {
       varying float k;
       void main(){
         k = kick.w;
+        if(k<0.) {gl_Position=vec4(2.,0.,0.,1.);return;}
         vec3 dir = kick.xyz;
         float t = time*(k*4.-6.);
         vec3 local = position-dir;
@@ -172,7 +176,17 @@ export class Space extends Viewport {
   ringGroup = new T.Group()
   orbit = new T.Group()
   wave = ring(0.99, 0.013, 0.9)
+  private volume = new Excavation()
+  private field = new T.Data3DTexture(this.volume.data, SIDE, SIDE, SIDE)
+  private ejecta = new Ejecta()
   uniforms = {
+    cavities: { value: this.field },
+    excavated: { value: false },
+    preview: { value: true },
+    hits: { value: Array.from({ length: 6 }, () => new T.Vector4(0, 0, 0, 0)) },
+    ray: { value: vec() },
+    localToView: { value: new T.Matrix3() },
+    depthScale: { value: 0 },
     surface: { value: texture('terran.jpg') },
     cities: { value: texture('cities.png') },
     noiseMap: { value: texture('faults.jpg') },
@@ -213,6 +227,11 @@ export class Space extends Viewport {
       antialias: true,
       powerPreference: 'high-performance',
     })
+    this.ejecta.plume.material.uniforms.noise.value = this.uniforms.noiseMap.value
+    this.uniforms.noiseMap.value.wrapT = T.RepeatWrapping
+    this.field.format = T.RedFormat
+    this.field.minFilter = this.field.magFilter = T.LinearFilter
+    this.field.needsUpdate = true
     this.camera.position.z = 4200
     this.scene.add(this.sky, this.root)
     this.root.add(
@@ -224,6 +243,8 @@ export class Space extends Viewport {
       this.ringGroup,
       this.orbit,
       this.firework,
+      this.ejecta.mesh,
+      this.ejecta.plume,
     )
     this.firework.geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(360 * 3), 3))
     this.firework.frustumCulled = false
@@ -259,6 +280,11 @@ export class Space extends Viewport {
   world(index: number) {
     const world = planets[index],
       u = this.uniforms
+    this.volume.clear()
+    this.ejecta.clear()
+    u.excavated.value = false
+    u.preview.value = this.home
+    for (const h of u.hits.value) h.w = 0
     u.kind.value = ['earth', 'gas', 'ice', 'magma', 'rock'].indexOf(world.kind)
     u.seed.value = index * 0.191
     u.ocean.value = rgb(world.color)
@@ -271,6 +297,7 @@ export class Space extends Viewport {
       (child as T.Mesh<T.RingGeometry, T.MeshBasicMaterial>).material.color.set(world.light)
     this.orbit.visible = !world.rings && this.home
     this.resetCamera()
+    this.globe.rotation.set(this.tilt, this.spin, -0.31)
     this.particles = []
     u.flash.value = 0
   }
@@ -286,12 +313,33 @@ export class Space extends Viewport {
     this.camera.updateProjectionMatrix()
     this.measure()
   }
-  impact(x: number, y: number, critical: boolean) {
-    const p = vec(x, -y, Math.sqrt(Math.max(0.02, 1 - x * x - y * y)))
-    this.uniforms.impact.value.copy(p).applyQuaternion(this.globe.quaternion.clone().invert())
-    this.uniforms.flash.value = critical ? 1.6 : 1
-    this.shake = critical ? 4 : 1.5
+  impact(x: number, y: number, critical: boolean, tier: number) {
+    this.steady()
+    const scale = Math.min(1, 0.992 / Math.hypot(x, y))
+    x *= scale
+    y *= scale
+    const p = vec(x, -y, Math.sqrt(1 - x * x - y * y))
+    const inverse = this.globe.quaternion.clone().invert()
+    const entry = p.clone().applyQuaternion(inverse)
+    const ray = vec(0, 0, -1).applyQuaternion(inverse)
+    const hit = this.volume.strike(entry, ray, critical, tier)
+    const u = this.uniforms
+    this.field.needsUpdate = true
+    u.excavated.value = true
+    u.impact.value.copy(entry)
+    const marks = u.hits.value
+    marks.unshift(marks.pop()!.set(entry.x, entry.y, entry.z, 1.35))
+    u.flash.value = hit.pierced ? 2 : critical ? 1.5 : 1
+    this.shake = hit.pierced ? 7 : critical ? 4 : 2
+    this.ejecta.throwFrom(p, hit.radius, critical || hit.pierced)
+    if (hit.pierced) {
+      this.rememberAxis()
+      const back = vec(p.x, p.y, -p.z)
+      this.ejecta.throwFrom(back, hit.radius * 0.7, true)
+      this.spray(back, 40)
+    }
     this.spray(p, critical ? 32 : 16)
+    return hit
   }
   intercept(x: number, y: number) {
     this.spray(vec(x, -y, 0.5), 28)
@@ -306,6 +354,15 @@ export class Space extends Viewport {
     if (this.particles.length > 360) this.particles.splice(0, this.particles.length - 360)
   }
   explode() {
+    // Only remaining crust can break off. Don't reconstruct a solid shell
+    // across holes for the first frame of the final explosion.
+    const pieces = this.shards.geometry.attributes.kick
+    for (let i = 0; i < pieces.count; i += 3) {
+      const gone = this.volume.cut(pieces.getX(i), pieces.getY(i), pieces.getZ(i)) > 0
+      const speed = Math.abs(pieces.getW(i)) * (gone ? -1 : 1)
+      for (let j = 0; j < 3; j++) pieces.setW(i + j, speed)
+    }
+    pieces.needsUpdate = true
     this.burst = 0
     this.shake = 13
     this.shards.quaternion.copy(this.globe.quaternion)
@@ -320,6 +377,12 @@ export class Space extends Viewport {
     this.globe.rotation.x = this.tilt
     this.globe.rotation.y = this.spin
     const u = this.uniforms
+    this.ejecta.tick(dt, this.size * this.renderer.getPixelRatio())
+    this.globe.updateMatrix()
+    u.localToView.value.setFromMatrix4(this.globe.matrix)
+    u.ray.value.set(0, 0, -1).applyQuaternion(this.globe.quaternion.clone().invert())
+    u.depthScale.value = this.size / (this.camera.far - this.camera.near)
+    for (const h of u.hits.value) h.w *= Math.exp(-dt * 1.35)
     u.clock.value = this.clock
     u.wear.value = wear
     u.flash.value = Math.max(0, u.flash.value - dt * 4)

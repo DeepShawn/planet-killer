@@ -83,6 +83,12 @@ export function handle(op: string, value: number, x: number, y: number, raw: str
     case 'planet':
       p.planet = (p.planet + value + planets.length) % planets.length
       break
+    case 'sound':
+      p.sound = !p.sound
+      break
+    case 'shake':
+      p.shake = !p.shake
+      break
     case 'start':
       game = new Session(p, variants[selected])
       lastWrite = 0
@@ -154,6 +160,8 @@ export function handle(op: string, value: number, x: number, y: number, raw: str
     kind: w.kind,
     rings: !!w.rings,
     weapon: weapons[p.equipped].name,
+    sound: p.sound,
+    shake: p.shake,
     combo: g?.combo,
     hp: g?.hp,
     maxHp: g?.maxHp,

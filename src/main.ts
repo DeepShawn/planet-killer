@@ -26,6 +26,15 @@ const store = appSave
 const profile = load(store)
 const sound = new Sound()
 const native = /^appassets\.androidplatform\.net$/.test(location.hostname)
+const tactile = (window as Window & { PlanetTouch?: { pulse(heavy: boolean): void } }).PlanetTouch
+let lastPulse = -1000
+function pulse(heavy: boolean) {
+  const now = performance.now()
+  if (!profile.shake || (now - lastPulse < 95 && !heavy)) return
+  lastPulse = now
+  if (tactile) tactile.pulse(heavy)
+  else if (navigator.maxTouchPoints > 0) navigator.vibrate?.(heavy ? 30 : 10)
+}
 const gl =
   location.hash === '#software'
     ? null
@@ -41,6 +50,7 @@ let last = performance.now()
 let lastSave = 0
 let lastDraw = 0
 let warned = false
+let penetration = 0
 const droneNodes = new Map<number, HTMLElement>()
 function running() {
   return game !== null && !panel && !game.result && !document.hidden
@@ -110,6 +120,7 @@ function back() {
   return true
 }
 function layout() {
+  penetration = 0
   document.body.classList.toggle('playing', !!game)
   document.body.classList.toggle('defense', !!game && mode === 'defense')
   document.body.classList.toggle('duo', !!game && mode === 'duo')
@@ -151,7 +162,7 @@ function start() {
       ? '连续点按两侧按钮 · 鼠标 vs 空格'
       : defend
         ? '点击红色无人机拦截 · 长按可自动拦截'
-        : '长按持续攻击 · 命中金色弱点伤害翻倍',
+        : '长按同一处打穿星球 · 从球外拖动旋转',
   )
   hud(game)
 }
@@ -217,6 +228,9 @@ function action(command: string) {
     case 'upgrade':
       if (upgrade(profile, number)) sound.play('reward')
       break
+    case 'flip':
+      space.flip()
+      return
     case 'zoomIn':
       space.zoomBy(1.14)
       return
@@ -251,11 +265,23 @@ function effect(name: string, x: number, y: number) {
 function shot(g: Session, p: Point, amount: number, critical: boolean, rival: boolean) {
   const { x, y } = screen(p)
   const color = rival ? '#ff7596' : critical ? '#ffce58' : 'hsl(' + g.weapon.hue + ' 100% 72%)'
-  if (g.mode !== 'defense') space.impact(p.x, p.y, critical)
-  else space.intercept(p.x, p.y)
-  const label = effect('number' + (critical ? ' big' : ''), x + (Math.random() - 0.5) * 42, y - 22)
-  label.textContent = (critical ? '✦ ' : '') + fmt(amount)
-  label.style.color = color
+  const hit = g.mode === 'defense' ? null : space.impact(p.x, p.y, critical, g.weapon.tier)
+  if (hit) {
+    if (!rival) penetration = hit.depth
+    sound.impact(critical, hit.depth, hit.pierced)
+  } else {
+    space.intercept(p.x, p.y)
+    sound.play(critical ? 'crit' : 'hit')
+  }
+  const pierced = hit?.pierced
+  if (!rival || g.mode === 'duo') pulse(!!pierced || critical)
+  const label = effect(
+    'number' + (critical || pierced ? ' big' : ''),
+    x + (Math.random() - 0.5) * 36,
+    y - 18 - (hit?.radius ?? 0) * space.size * 0.6,
+  )
+  label.textContent = (pierced ? '贯穿  ' : critical ? '✦ ' : '') + fmt(amount)
+  label.style.color = pierced ? '#ffba68' : color
   const fromLeft = g.mode === 'duo' ? !rival : rival
   const originX = innerWidth * (fromLeft ? 0.06 : 0.94),
     originY = innerHeight * 0.91
@@ -263,8 +289,9 @@ function shot(g: Session, p: Point, amount: number, critical: boolean, rival: bo
   trail.style.color = color
   trail.style.width = Math.hypot(x - originX, y - originY) + 'px'
   trail.style.rotate = Math.atan2(originY - y, originX - x) + 'rad'
-  effect('impact', x, y).style.color = color
-  if (!rival) sound.play(critical ? 'crit' : 'hit')
+  const bloom = effect('impact' + (pierced ? ' through' : ''), x, y)
+  bloom.style.width = Math.max(56, space.size * (hit?.radius ?? 0.23) * 3.1) + 'px'
+  bloom.style.color = hit ? '#ffbf78' : color
 }
 function signals(g: Session) {
   for (const event of g.events) {
@@ -286,6 +313,7 @@ function signals(g: Session) {
         refresh()
         break
       case 'spawn':
+        penetration = 0
         space.world(g.planet)
         break
       case 'breach':
@@ -349,7 +377,12 @@ function hud(g: Session) {
       : g.combo
         ? '× ' + pad(g.combo) + ' 连击'
         : ''
-  text('meter', meter)
+  const report =
+    penetration === 1 ? '已贯穿' : '穿深 ' + Math.min(99, Math.max(1, Math.round(100 * penetration))) + '%'
+  text(
+    'meter',
+    !defense && !g.competitive && penetration > 0 && g.combo && !g.delay ? meter + '　·　' + report : meter,
+  )
   el('focus').hidden = !!g.delay || defense || mode === 'duo'
   if (!el('focus').hidden) place(el('focus'), g.weak)
   el('hint').style.opacity = g.elapsed < 7 || mode === 'duo' ? '1' : '0'

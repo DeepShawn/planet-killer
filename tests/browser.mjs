@@ -63,6 +63,57 @@ try {
     await click('#pause')
     await act('home')
   }
+  // Read actual alpha from the game canvas, including the 3D depth test. The
+  // sky lives behind it. A dark color painted onto the globe won't pass this.
+  const inspectTunnel = async () => {
+    const { x, y, r } = await page.locator('#anchor').evaluate((el) => {
+      const b = el.getBoundingClientRect()
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2, r: b.width / 2 }
+    })
+    const checkFloor = async (open) =>
+      page.waitForFunction(
+        ({ x, y, open }) => {
+          const canvas = document.querySelector('#space')
+          const w = Math.round((x * canvas.width) / innerWidth),
+            h = Math.round((y * canvas.height) / innerHeight)
+          let data
+          if (canvas.dataset.renderer === 'software') {
+            data = canvas.getContext('2d').getImageData(w - 3, h - 3, 7, 7).data
+          } else {
+            const gl = canvas.getContext('webgl2')
+            data = new Uint8Array(7 * 7 * 4)
+            gl.readPixels(w - 3, canvas.height - h - 3, 7, 7, gl.RGBA, gl.UNSIGNED_BYTE, data)
+          }
+          let empty = 0
+          for (let i = 3; i < data.length; i += 4) if (data[i] < 48) empty++
+          return open ? empty > 26 : empty === 0
+        },
+        { x, y, open },
+        { timeout: 8000 },
+      )
+    await checkFloor(false)
+    await page.touchscreen.tap(x, y)
+    await page.waitForFunction(() => document.querySelector('#meter').innerText.includes('穿深'))
+    await checkFloor(false)
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.waitForFunction(() => document.querySelector('#meter').innerText.includes('已贯穿'))
+    await page.mouse.up()
+    await page.waitForTimeout(400)
+    await checkFloor(true)
+    await click('#pause')
+    await act('close')
+    await act('flip')
+    await page.waitForTimeout(870)
+    await checkFloor(true)
+    const hp = await label('healthValue')
+    await page.mouse.move(x, y)
+    await page.mouse.down({ button: 'right' })
+    await page.mouse.move(x + 0.88 * r, y)
+    await page.mouse.up({ button: 'right' })
+    await checkFloor(false)
+    assert.equal(await label('healthValue'), hp, 'orbiting must not fire')
+  }
   await page.goto(origin + prefix)
   await page.waitForFunction(() => !!window.planetBack)
   assert.equal(await label('planetName'), '蔚蓝星')
@@ -100,6 +151,7 @@ try {
   await act('highQuality')
   await page.keyboard.press('Escape')
   await click('#start')
+  await inspectTunnel()
   await page.keyboard.down('Space')
   await page.waitForFunction(() => document.querySelector('#stage').innerText.includes('02'), null, {
     timeout: 35000,
@@ -176,8 +228,7 @@ try {
     return ctx.getImageData(canvas.width / 2, canvas.height * 0.4, 1, 1).data[3] > 0
   })
   await click('#start')
-  await page.touchscreen.tap(195, 422)
-  await page.waitForFunction(() => document.querySelector('#meter').innerText.includes('连击'))
+  await inspectTunnel()
   await home()
   // Simulate the two methods exposed by the Android host, with different browser progress.
   await page.addInitScript(
@@ -201,7 +252,7 @@ try {
   assert.equal((await data()).stage, 2)
   assert.deepEqual(errors, [])
   console.log(
-    'Pages subpath, 6 viewports, 5 modes, upgrades, save/reload, pause, back, touch and two simultaneous fingers, WebGL 2, CPU fallback and Android save bridge passed.',
+    'Pages subpath, 6 viewports, 5 modes, upgrades, save/reload, pause, back, touch and two simultaneous fingers, front, reverse and side hole visibility on WebGL 2 and CPU, and Android save bridge passed.',
   )
 } finally {
   await browser.close()

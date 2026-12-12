@@ -880,20 +880,35 @@ nav button + button:before {
   }
 }
 .impact {
-  width: 5em;
   aspect-ratio: 1;
-  border: 2px solid;
-  box-shadow: inset 0 0 17px currentColor;
+  background: radial-gradient(circle, #fffee1 0%, #ffe5b7aa 12%, #ff882054 30%, transparent 66%);
   border-radius: 50%;
-  animation: pulse 0.39s both;
+  animation: pulse 0.32s ease-out both;
+  mix-blend-mode: screen;
+}
+.impact:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 6px currentColor,
+    inset 0 0 16px #ff712965;
+}
+.impact.through {
+  background: radial-gradient(circle, #fffdf8, #fff8d4 10%, #ff721368 32%, transparent 68%);
+  animation-duration: 0.47s;
 }
 @keyframes pulse {
-  from {
-    transform: translate(-50%, -50%) scale(0.18);
+  0% {
+    transform: translate(-50%, -50%) scale(0.34);
   }
-  to {
+  25% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.38);
     opacity: 0;
-    transform: translate(-50%, -50%) scale(1.45);
   }
 }
 .trail {

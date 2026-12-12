@@ -40,9 +40,12 @@ final class OrbitView extends View {
     private Sphere globe;
     private JSONObject state = new JSONObject();
     private float unit, w, h, cx, cy, radius, zoom = 1, rotation, lastX, aimX, aimY;
-    private float hitX, hitY;
-    private long time, impactAt;
-    private String hitText = "";
+    private final ImpactFeedback feedback;
+    private final ImpactFX impacts = new ImpactFX();
+    private long lastFrame, holdRotationUntil;
+    private Integer boreRotation;
+    private int rotating = -1;
+    private long time;
     private boolean wide, waiting, closed, inactive, error;
     private int touch = -1;
 
@@ -50,6 +53,8 @@ final class OrbitView extends View {
         super(context);
         host = (Activity) context;
         saves = new LocalSave(context);
+        feedback = new ImpactFeedback(this);
+        feedback.loadSounds();
         engine = new LocalEngine(host.getAssets(), saves);
         setBackgroundColor(0xff030818);
         pinch =
@@ -114,17 +119,35 @@ final class OrbitView extends View {
                             Toast.makeText(host, state.optString("message"), Toast.LENGTH_SHORT)
                                     .show();
                         }
+                        if ("home".equals(op) || "start".equals(op) || "planet".equals(op)) {
+                            rotating = touch = -1;
+                            resetWorld();
+                        }
                         JSONArray events = state.getJSONArray("events");
                         for (int i = 0; i < events.length(); i++) {
                             JSONObject event = events.getJSONObject(i);
+                            if ("spawn".equals(event.optString("type"))) resetWorld();
                             if ("hit".equals(event.optString("type"))) {
                                 JSONObject p = event.getJSONObject("point");
-                                hitX = (float) p.optDouble("x");
-                                hitY = (float) p.optDouble("y");
-                                hitText =
-                                        (event.optBoolean("critical") ? "×2  " : "")
-                                                + event.optLong("amount");
-                                impactAt = SystemClock.uptimeMillis();
+                                float x = (float) p.optDouble("x"), y = (float) p.optDouble("y");
+                                boolean crit = event.optBoolean("critical");
+                                boolean pierce = false;
+                                long now = SystemClock.uptimeMillis();
+                                if (!"defense".equals(state.optString("mode"))) {
+                                    pierce = globe.impact(x, y, crit);
+                                    if (pierce) boreRotation = (int) rotation;
+                                    holdRotationUntil = now + 4000;
+                                }
+                                boolean left =
+                                        event.optBoolean("rival")
+                                                != "duo".equals(state.optString("mode"));
+                                if (state.optBoolean("sound")) feedback.play(pierce, crit);
+                                if (state.optBoolean("shake")
+                                        && (!event.optBoolean("rival")
+                                                || "duo".equals(state.optString("mode"))))
+                                    feedback.pulse(pierce || crit);
+                                impacts.emit(
+                                        x, y, now, crit, pierce, left, event.optLong("amount"));
                             }
                         }
                     } catch (JSONException e) {
@@ -133,6 +156,13 @@ final class OrbitView extends View {
                     }
                     invalidate();
                 });
+    }
+
+    private void resetWorld() {
+        if (globe != null) globe.reset();
+        impacts.clear();
+        holdRotationUntil = 0;
+        boreRotation = null;
     }
 
     @Override
@@ -203,6 +233,24 @@ final class OrbitView extends View {
         float gap = wide ? Math.min(76, w * .112f) : 79;
         for (int i = 0; i < 4; i++)
             button(c, keys[i], labels[i], left + gap * (i - 1.5f), h - 31, gap - 5, 36, false);
+        button(
+                c,
+                "sound",
+                state.optBoolean("sound") ? "音效开" : "音效关",
+                w / 2 - 36,
+                24,
+                60,
+                32,
+                false);
+        button(
+                c,
+                "shake",
+                state.optBoolean("shake") ? "震动开" : "震动关",
+                w / 2 + 32,
+                24,
+                60,
+                32,
+                false);
         text(c, "LV. " + state.optInt("level"), 44, 23, 16, CYAN);
         text(c, "◆  " + state.optLong("coins"), w - 68, 23, 15, GOLD);
     }
@@ -239,6 +287,7 @@ final class OrbitView extends View {
                                 + "    ×"
                                 + state.optInt("combo");
         text(c, score, cx, 59, 13, GOLD);
+        if (!defense && !duo) button(c, "flip", "翻面", 33, 29, 46, 38, false);
         button(c, "pause", "Ⅱ", w - 33, 29, 42, 38, false);
         if (defense) {
             JSONArray drones = state.optJSONArray("drones");
@@ -246,14 +295,7 @@ final class OrbitView extends View {
                 drawPoint(c, drones.optJSONObject(i), 0xffff5277);
         } else if (!duo && state.optDouble("shatter") == 0)
             drawPoint(c, state.optJSONObject("weak"), GOLD);
-        if (now - impactAt < 410) {
-            float y = cy + hitY * radius;
-            float x = cx + hitX * radius;
-            style.setColor(CYAN);
-            style.setStrokeWidth(3);
-            if (now - impactAt < 150) c.drawLine(w - 58, h - 50, x, y, style);
-            text(c, hitText, x, y - 20 - (now - impactAt) * .1f, 20, GOLD);
-        }
+        impacts.draw(c, now, cx, cy, radius, w, h);
         if (duo) {
             button(c, "p1", "P1", 63, h - 50, 90, 64, true);
             button(c, "p2", "P2", w - 63, h - 50, 90, 64, false);
@@ -267,7 +309,7 @@ final class OrbitView extends View {
         if (!wide)
             text(
                     c,
-                    duo ? "连续点按各自的按键" : defense ? "点击红色目标拦截" : "长按持续攻击 · 命中金色弱点伤害翻倍",
+                    duo ? "连续点按各自的按键" : defense ? "点击红色目标拦截" : "长按同一处打穿星球 · 在球外横拖旋转",
                     cx,
                     h - 121,
                     13,
@@ -321,6 +363,10 @@ final class OrbitView extends View {
             return;
         }
         long now = SystemClock.uptimeMillis();
+        if (!inactive && (!playing() || active()) && now >= holdRotationUntil) {
+            rotation += .0037f * Math.min(100, now - lastFrame);
+        }
+        lastFrame = now;
         float delta = Math.min(.25f, (now - time) / 1000f);
         if (!inactive && active() && !waiting) {
             waiting = true;
@@ -354,15 +400,21 @@ final class OrbitView extends View {
             }
         } else {
             int damage =
-                    playing() && !defense
-                            ? (int) (19 * (1 - state.optDouble("hp") / state.optDouble("maxHp")))
-                            : 0;
+                    !playing()
+                            ? -1
+                            : defense
+                                    ? 0
+                                    : (int)
+                                            (19
+                                                    * (1
+                                                            - state.optDouble("hp")
+                                                                    / state.optDouble("maxHp")));
             globe.draw(
                     c,
                     cx,
                     cy,
                     radius,
-                    rotation + (now % 138378) * .0037f,
+                    rotation,
                     damage,
                     color,
                     air,
@@ -428,6 +480,18 @@ final class OrbitView extends View {
         if (!playing() || !"duo".equals(state.optString("mode"))) pinch.onTouchEvent(e);
         int i = e.getActionIndex(), id = e.getPointerId(i), action = e.getActionMasked();
         float x = e.getX(i) / unit, y = e.getY(i) / unit;
+        boolean canTurn =
+                !playing()
+                        || (active()
+                                && !"defense".equals(state.optString("mode"))
+                                && !"duo".equals(state.optString("mode")));
+        if (action == MotionEvent.ACTION_MOVE
+                && e.getPointerCount() == 2
+                && canTurn
+                && touch == -1) {
+            rotateTo((e.getX(0) + e.getX(1)) / (2 * unit));
+            return true;
+        }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             lastX = x;
             for (Map.Entry<String, RectF> target : targets.entrySet()) {
@@ -446,6 +510,13 @@ final class OrbitView extends View {
                     case "next":
                         send("planet", key.equals("prev") ? -1 : 1);
                         break;
+                    case "flip":
+                        int anchor = boreRotation == null ? (int) rotation : boreRotation;
+                        boolean front = Math.cos((rotation - anchor) * Math.PI / 256) >= 0;
+                        rotation = front ? anchor + 256 : anchor;
+                        holdRotationUntil = SystemClock.uptimeMillis() + 4000;
+                        invalidate();
+                        break;
                     case "p1":
                     case "p2":
                         touch = id;
@@ -456,33 +527,46 @@ final class OrbitView extends View {
                 }
                 return true;
             }
-            if (active() && e.getPointerCount() == 1 && !"duo".equals(state.optString("mode"))) {
+            if (e.getPointerCount() > 1) {
+                if (touch != -1) send("up", 0);
+                rotating = touch = -1;
+                lastX = (e.getX(0) + e.getX(1)) / (2 * unit);
+            } else if (canTurn && (!playing() || Math.hypot(x - cx, y - cy) > radius * 1.04f)) {
+                rotating = id;
+            } else if (active() && !"duo".equals(state.optString("mode"))) {
                 touch = id;
                 aimX = (x - cx) / radius;
                 aimY = (y - cy) / radius;
                 send("down", 0);
-            } else if (touch != -1) {
-                send("up", 0);
-                touch = -1;
             }
         } else if (action == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1) {
-            if (!playing()) rotation -= (x - lastX) * .7f;
+            if (rotating == id && canTurn) rotateTo(x);
             else if (touch == id) {
                 aimX = (x - cx) / radius;
                 aimY = (y - cy) / radius;
             }
-            lastX = x;
         } else if (action == MotionEvent.ACTION_CANCEL
-                || ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
-                        && touch == id)) {
-            touch = -1;
-            send("up", 0);
+                || action == MotionEvent.ACTION_UP
+                || action == MotionEvent.ACTION_POINTER_UP) {
+            if (rotating == id || action == MotionEvent.ACTION_CANCEL) rotating = -1;
+            if (touch == id || action == MotionEvent.ACTION_CANCEL) {
+                touch = -1;
+                send("up", 0);
+            }
         }
         return true;
     }
 
+    private void rotateTo(float x) {
+        rotation -= (x - lastX) * 81.49f / Math.max(1, radius);
+        lastX = x;
+        holdRotationUntil = SystemClock.uptimeMillis() + 4000;
+        invalidate();
+    }
+
     void pause() {
         inactive = true;
+        feedback.pause();
         if (active()) send("pause", 0);
     }
 
@@ -494,6 +578,7 @@ final class OrbitView extends View {
 
     void close() {
         closed = true;
+        feedback.close();
         textures.shutdownNow();
         engine.close();
     }

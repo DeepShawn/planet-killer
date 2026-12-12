@@ -41,6 +41,7 @@ export class Session {
   private auto = 0
   private streak = 0
   private shots = 0
+  private autoAim = 0
   private buffs
   private random: () => number
   constructor(profile: Profile, mode: Mode, random = Math.random) {
@@ -81,6 +82,7 @@ export class Session {
   private spawn() {
     const wave = this.stage - 1
     this.planetTime = 0
+    this.autoAim = 0
     this.hp = this.maxHp =
       this.mode === 'defense'
         ? 100
@@ -154,7 +156,11 @@ export class Session {
       return
     }
     if (point && Math.hypot(point.x, point.y) > 1.04) return
-    const aim = point ?? damagePoint((this.random() - 0.5) * 0.6, (this.random() - 0.5) * 0.6)
+    // Keep the attack button on one site for a burst before finding fresh ground.
+    const group = point ? 0 : Math.floor(this.autoAim++ / 6)
+    const angle = group * 2.39996
+    const aim =
+      point ?? (group === 0 ? damagePoint(0, 0) : damagePoint(0.56 * Math.cos(angle), 0.56 * Math.sin(angle)))
     const weak = Math.hypot(aim.x - this.weak.x, aim.y - this.weak.y) < 0.205
     const e = this.buffs
     const critical = this.random() < Math.min(0.9, 0.09 + e.critical / 100)

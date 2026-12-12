@@ -4,6 +4,13 @@
 
 旋转星球，追踪移动的金色弱点，击穿地表。连续命中会增加伤害，击碎速度越快，获得的星币越多。回到武器库更换装备，或在技能面板升级连击、暴击和自动僚机。
 
+## 3.1 · 从浅坑到贯穿
+
+- **按住星球上的同一处**。每次命中都会剥落岩层，产生碎片、热光和撞击声。关卡和无尽模式会在连击数旁显示这条路径的穿深。基础装备对准球心通常约 5 次命中可以打通，暴击、装备和落点会影响结果。继续攻击会扩大洞口。按住攻击键或空格会每 6 发换一个目标。
+- **查看出口**。从星球外侧开始拖动，或双指平移、按住鼠标右键拖动。斜着看可以看见内壁，沿通道看可以直接看到星空。点击加减键之间的翻面按钮，会对准最近一次贯穿的另一端。安卓兼容模式的翻面按钮在左上角。
+- **调整反馈**。设置里的「震动反馈」控制画面震动和设备支持的触感反馈。可以单独关闭音效。安卓兼容模式可在主界面切换音效和震动。
+- **地形的保留范围**。同一颗星球上，旋转、缩放、暂停和更换装备都会保留坑洞。换星球、重新开局或退出后重置。星核守卫中拦截的是无人机，拦截成功不会破坏星球。
+
 ## 怎么玩
 
 | 模式 | 目标与操作 |
@@ -40,7 +47,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-若系统已有 Chromium，可跳过浏览器安装。测试脚本会查找 `/usr/bin/chromium`，也可通过 `CHROMIUM_PATH` 指定。端到端测试在本地的 `/planet-killer/` 子路径运行，覆盖六种窗口尺寸、五种模式、升级、存档、暂停、双人触控、WebGL 2 和软件渲染。
+若系统已有 Chromium，可跳过浏览器安装。测试脚本会查找 `/usr/bin/chromium`，也可通过 `CHROMIUM_PATH` 指定。端到端测试在本地的 `/planet-killer/` 子路径运行，覆盖六种窗口尺寸、五种模式、升级、存档、暂停、双人触控、WebGL 2 和软件渲染。测试直接读取画布像素，检查挖坑、贯穿、暂停恢复、翻面和侧向遮挡。
 
 ## GitHub Pages
 
@@ -62,8 +69,8 @@ npm run android
 安卓应用支持 Android 8.0 及以上，无需联网权限。建议保持 Android System WebView 更新。
 
 - 默认通过本地 HTTPS 来源读取 APK 内的静态资源，运行和网页相同的 Three.js 场景。无法创建 WebGL 2 上下文时会切换到 CPU 球面渲染，网页端可直接打开[软件渲染模式](https://deepshawn.github.io/planet-killer/#software)。
-- 缺少 WebView、版本低于 100 或渲染进程异常退出时，应用会改用 Android Canvas 绘制星球。在支持应用快捷方式的桌面上，可长按应用图标选择「兼容模式」直接启动。该模式简化了菜单和特效，不播放音效。渲染进程崩溃后，应用会记住出错的 WebView 版本，待组件更新后重试默认模式。
-- 两种安卓界面共用一份应用内存档和同一套 TypeScript 对局逻辑。`npm run build` 同时生成 `dist/` 网页资源和 `dist-native/engine.js`，后者由后台线程中的 [Rhino](android/app/src/main/assets/Rhino.txt) 解释执行。
+- 缺少 WebView、版本低于 100 或渲染进程异常退出时，应用会改用 Android Canvas 绘制星球。在支持应用快捷方式的桌面上，可长按应用图标选择「兼容模式」直接启动。该模式使用简化的岩层和菜单，保留撞击声、碎屑和触感反馈。为控制开销，每颗星球最多记录 96 处独立坑洞，继续命中原有坑洞可以加深或扩大它。渲染进程崩溃后，应用会记住出错的 WebView 版本，待组件更新后重试默认模式。
+- 两种安卓界面共用一份应用内存档和同一套 TypeScript 对局逻辑。`npm run build` 同时生成 `dist/` 网页资源、`dist-native/` 下的撞击音效和 `engine.js`，后者由后台线程中的 [Rhino](android/app/src/main/assets/Rhino.txt) 解释执行。
 
 ## 代码结构
 
@@ -71,9 +78,10 @@ npm run android
 | --- | --- |
 | `src/session.ts` | 对局状态、命中、计时、奖励与结算，独立于浏览器 API |
 | `src/content.ts`、`src/profile.ts` | 内容配置、升级、成就与存档迁移 |
-| `src/scene.ts`、`src/shaders.ts` | 3D 星球、气层、环带、裂纹、碎片及粒子 |
+| `src/excavation.ts` | 行星局部坐标下的 128³ 距离场，记录每次挖空的体积，供 WebGL 与 CPU 共用 |
+| `src/scene.ts`、`src/shaders.ts`、`src/ejecta.ts` | 光线与内壁求交、地表和岩层着色、飞溅岩块及烟尘 |
 | `src/viewport.ts`、`src/software.ts` | 视图坐标和软件渲染 |
-| `src/input.ts`、`src/audio.ts` | 多指输入、键盘与合成音效 |
+| `src/input.ts`、`src/audio.ts`、`src/impactAudio.ts` | 多指输入、键盘与合成音效 |
 | `src/main.ts`、`src/panels.ts`、`style.css` | 页面生命周期、对局界面、菜单和屏幕适配 |
 | `src/native.ts` | 安卓兼容模式的触控指令、菜单和对局状态转换 |
 | `android/` | 离线 WebView 宿主、原生球面渲染、存档、返回键与生命周期处理 |

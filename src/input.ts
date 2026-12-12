@@ -7,6 +7,7 @@ export class Input {
   private aim: Point | null = null
   private distance = 0
   private pinching = false
+  private orbiting = false
   get controls() {
     return { attack: this.held.size > 0, aim: this.aim }
   }
@@ -15,6 +16,7 @@ export class Input {
     this.fingers.clear()
     this.aim = null
     this.pinching = false
+    this.orbiting = false
     this.distance = 0
   }
   constructor(canvas: HTMLCanvasElement, space: Viewport, active: () => Session | null) {
@@ -54,7 +56,7 @@ export class Input {
     document.addEventListener('keyup', (e) => this.held.delete(e.code))
     canvas.addEventListener('contextmenu', (e) => e.preventDefault())
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return
+      if (e.button !== 0 && e.button !== 2) return
       canvas.setPointerCapture(e.pointerId)
       const g = active()
       if (g?.mode === 'duo') {
@@ -68,7 +70,10 @@ export class Input {
         for (const id of this.fingers.keys()) this.held.delete(id)
         this.aim = null
       } else if (g) {
-        this.aim = point(e)
+        const { x, y } = point(e)
+        this.orbiting = g.mode !== 'defense' && (e.button === 2 || e.shiftKey || Math.hypot(x, y) > 1.04)
+        if (this.orbiting || e.button === 2) return
+        this.aim = { x, y }
         this.held.add(e.pointerId)
         g.attack(this.aim)
       }
@@ -82,15 +87,17 @@ export class Input {
         if (this.fingers.size >= 2 && g?.mode !== 'defense') {
           const next = gap()
           if (this.distance > 0 && next > 0) space.zoomBy(next / this.distance)
+          space.rotate((e.clientX - last.x) * 0.5, (e.clientY - last.y) * 0.5)
           this.distance = next
         }
-      } else if (g) this.aim = point(e)
+      } else if (g && !this.orbiting) this.aim = point(e)
       else space.rotate(e.clientX - last.x, e.clientY - last.y)
     })
     const release = (e: PointerEvent) => {
       this.held.delete(e.pointerId)
       if (this.fingers.delete(e.pointerId) && this.fingers.size === 0) {
         this.aim = null
+        this.orbiting = false
         this.pinching = false
       }
     }
