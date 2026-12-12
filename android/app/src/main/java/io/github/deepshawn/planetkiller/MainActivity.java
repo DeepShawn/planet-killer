@@ -2,12 +2,15 @@ package io.github.deepshawn.planetkiller;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -24,11 +27,22 @@ public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START = "https://" + HOST + "/index.html";
     private WebView game;
+    private boolean compatibility;
 
     @Override
-    @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::gameBack);
+        }
+        startGame(false);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void startGame(boolean useSoftware) {
+        if (isFinishing() || isDestroyed()) return;
+        compatibility = useSoftware;
         game = new WebView(this);
         game.setBackgroundColor(0xff030818);
         WebSettings settings = game.getSettings();
@@ -40,14 +54,14 @@ public final class MainActivity extends Activity {
         game.setWebViewClient(new LocalAssets());
         game.setOnLongClickListener(view -> true);
         setContentView(game);
-        if (Build.VERSION.SDK_INT >= 33) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::gameBack);
-        }
-        game.loadUrl(START);
+        game.loadUrl(useSoftware ? START + "#software" : START);
     }
 
     private void gameBack() {
+        if (game == null) {
+            finish();
+            return;
+        }
         game.evaluateJavascript("!!(window.planetBack && window.planetBack())", consumed -> {
             if (!"true".equals(consumed)) finish();
         });
@@ -79,27 +93,56 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        game.evaluateJavascript("window.planetPause && window.planetPause()", null);
-        game.onPause();
+        if (game != null) {
+            game.evaluateJavascript("window.planetPause && window.planetPause()", null);
+            game.onPause();
+        }
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        game.onResume();
+        if (game != null) game.onResume();
     }
 
     @Override
     protected void onDestroy() {
-        game.destroy();
+        if (game != null) release(game);
         super.onDestroy();
+    }
+
+    private void release(WebView view) {
+        if (view == game) game = null;
+        if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+        view.destroy();
     }
 
     private final class LocalAssets extends WebViewClient {
         @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            // A dead renderer cannot be reused. Retry once without WebGL, never in a crash loop.
+            boolean current = view == game;
+            release(view);
+            if (current && !isFinishing() && !isDestroyed()) {
+                if (!compatibility) {
+                    getWindow().getDecorView().post(() -> startGame(true));
+                } else {
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("无法启动游戏画面")
+                        .setMessage("系统 WebView 已停止运行。请更新 Android System WebView，或重启设备后重试。")
+                        .setPositiveButton("重试", (dialog, which) -> startGame(true))
+                        .setNegativeButton("退出", (dialog, which) -> finish())
+                        .setOnCancelListener(dialog -> finish())
+                        .show();
+                }
+            }
+            return true;
+        }
+
+        @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            return !START.equals(request.getUrl().toString());
+            return !START.equals(request.getUrl().buildUpon().fragment(null).build().toString());
         }
 
         @Override

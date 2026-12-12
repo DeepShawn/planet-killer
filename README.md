@@ -59,7 +59,7 @@ npm run android
 
 调试包位于 `android/app/build/outputs/apk/debug/app-debug.apk`。也可以先运行 `npm run build`，再用 Android Studio 打开 `android/`。正式分发时使用自己的发布密钥签名，并妥善保存密钥供后续版本升级。
 
-安卓应用支持 Android 8.0 及以上，建议保持 Android System WebView 更新。应用通过本地 HTTPS 来源读取 APK 内的静态资源，无需联网权限。安卓端和网页版使用相同的 TypeScript、Three.js 与着色器。无法创建 WebGL 2 上下文时，会切换到 CPU 球面渲染，减少特效并降低分辨率。
+安卓应用支持 Android 8.0 及以上，建议保持 Android System WebView 更新。应用通过本地 HTTPS 来源读取 APK 内的静态资源，无需联网权限。安卓端和网页版使用相同的 TypeScript、Three.js 与着色器。无法创建 WebGL 2 上下文时，会切换到 CPU 球面渲染，减少特效并降低分辨率。安卓渲染进程异常退出时，应用会尝试使用软件渲染重新打开游戏。网页端也可通过[兼容模式](https://deepshawn.github.io/planet-killer/#software)启动。
 
 ## 代码结构
 

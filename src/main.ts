@@ -18,7 +18,10 @@ const dialog = document.querySelector('dialog')!
 const profile = load()
 const sound = new Sound()
 const native = /^appassets\.androidplatform\.net$/.test(location.hostname)
-const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' })
+const gl =
+  location.hash === '#software'
+    ? null
+    : canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' })
 const space = gl ? new Space(canvas, gl) : new SoftwareSpace(canvas)
 const input = new Input(canvas, space, () => (running() ? game : null))
 let game: Session | null = null

@@ -160,13 +160,15 @@ try {
   await page.waitForFunction(() => document.querySelector('#meter').innerText.includes('连击'))
   await home()
   assert.equal(await page.locator('#space').getAttribute('data-renderer'), null)
+  await page.goto(origin + prefix + 'index.html#software')
+  await page.waitForSelector('#space[data-renderer=software]')
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
       return kind === 'webgl2' ? null : original.call(this, kind, ...options)
     }
   })
-  await page.reload()
+  await page.goto(origin + prefix)
   await page.waitForSelector('#space[data-renderer=software]')
   await page.waitForFunction(() => {
     const canvas = document.querySelector('#space')
